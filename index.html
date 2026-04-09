@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>A 股智能分析工具</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f3; --bg3: #eeede8;
+    --text: #1a1a18; --text2: #5f5e5a; --text3: #888780;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.2);
+    --radius: 8px; --radius-lg: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1c; --bg2: #2a2a28; --bg3: #333330;
+      --text: #f0efe8; --text2: #b4b2a9; --text3: #888780;
+      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.2);
+    }
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; padding: 24px 20px; max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 18px; font-weight: 500; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: var(--text3); margin-bottom: 20px; }
+  .search-row { display: flex; gap: 8px; margin-bottom: 16px; }
+  input[type=text] { flex: 1; padding: 9px 12px; border: 0.5px solid var(--border2); border-radius: var(--radius); font-size: 14px; background: var(--bg); color: var(--text); outline: none; }
+  input[type=text]:focus { border-color: var(--text3); box-shadow: 0 0 0 3px rgba(128,128,128,0.12); }
+  button.primary { padding: 9px 18px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); font-size: 14px; cursor: pointer; white-space: nowrap; }
+  button.primary:hover { background: var(--bg2); }
+  button.primary:active { transform: scale(0.98); }
+  .section-label { font-size: 11px; font-weight: 500; color: var(--text3); letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 8px; }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+  .tag { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--bg2); color: var(--text2); border: 0.5px solid var(--border); cursor: pointer; }
+  .tag:hover { background: var(--bg3); color: var(--text); }
+  .divider { height: 0.5px; background: var(--border); margin: 16px 0; }
+  .tabs { display: flex; border-bottom: 0.5px solid var(--border); margin-bottom: 16px; }
+  .tab { padding: 8px 16px; font-size: 13px; cursor: pointer; border: none; background: none; color: var(--text2); border-bottom: 2px solid transparent; margin-bottom: -0.5px; }
+  .tab.active { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
+  .tab:hover:not(.active) { color: var(--text); }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .metric { background: var(--bg2); border-radius: var(--radius); padding: 12px; }
+  .metric-label { font-size: 11px; color: var(--text3); margin-bottom: 4px; }
+  .metric-value { font-size: 20px; font-weight: 500; }
+  .metric-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .output { font-size: 14px; line-height: 1.8; color: var(--text); white-space: pre-wrap; min-height: 200px; }
+  .output.loading { color: var(--text3); font-style: italic; }
+  .output.error { color: #D85A30; }
+  .mode-row { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .mode-btn { font-size: 12px; padding: 4px 12px; border-radius: var(--radius); border: 0.5px solid var(--border); background: none; cursor: pointer; color: var(--text2); }
+  .mode-btn.active { background: var(--bg2); color: var(--text); font-weight: 500; }
+  .disclaimer { font-size: 11px; color: var(--text3); margin-top: 24px; padding-top: 12px; border-top: 0.5px solid var(--border); line-height: 1.6; }
+  #result-area { display: none; }
+</style>
+</head>
+<body>
+
+<h1>A 股智能分析工具</h1>
+<p class="subtitle">由 Claude claude-sonnet-4-20250514 驱动 · 基于公开信息分析 · 不构成投资建议</p>
+
+<div class="search-row">
+  <input type="text" id="ticker-input" placeholder="输入股票代码或名称，如：600519 贵州茅台" onkeydown="if(event.key==='Enter')startAnalysis()" />
+  <button class="primary" onclick="startAnalysis()">开始分析 →</button>
+</div>
+
+<p class="section-label">热门标的</p>
+<div class="tag-row">
+  <span class="tag" onclick="quickFill('600519 贵州茅台')">600519 贵州茅台</span>
+  <span class="tag" onclick="quickFill('000858 五粮液')">000858 五粮液</span>
+  <span class="tag" onclick="quickFill('300750 宁德时代')">300750 宁德时代</span>
+  <span class="tag" onclick="quickFill('601318 中国平安')">601318 中国平安</span>
+  <span class="tag" onclick="quickFill('000001 平安银行')">000001 平安银行</span>
+  <span class="tag" onclick="quickFill('002594 比亚迪')">002594 比亚迪</span>
+  <span class="tag" onclick="quickFill('600036 招商银行')">600036 招商银行</span>
+  <span class="tag" onclick="quickFill('601888 中国中免')">601888 中国中免</span>
+</div>
+
+<div class="divider"></div>
+
+<div id="result-area">
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('fundamental',this)">基本面</button>
+    <button class="tab" onclick="switchTab('technical',this)">技术面</button>
+    <button class="tab" onclick="switchTab('risk',this)">风险分析</button>
+    <button class="tab" onclick="switchTab('valuation',this)">估值</button>
+  </div>
+
+  <div id="tab-fundamental">
+    <div id="metrics-row" class="metrics"></div>
+    <div id="fundamental-output" class="output loading">正在分析中...</div>
+  </div>
+  <div id="tab-technical" style="display:none">
+    <p class="section-label" style="margin-bottom:8px">分析维度</p>
+    <div class="mode-row">
+      <button class="mode-btn active" onclick="setTechMode('trend',this)">趋势分析</button>
+      <button class="mode-btn" onclick="setTechMode('support',this)">支撑压力</button>
+      <button class="mode-btn" onclick="setTechMode('volume',this)">量价关系</button>
+      <button class="mode-btn" onclick="setTechMode('indicator',this)">指标解读</button>
+    </div>
+    <div id="technical-output" class="output loading">切换到此标签后自动分析...</div>
+  </div>
+  <div id="tab-risk" style="display:none">
+    <div id="risk-output" class="output loading">切换到此标签后自动分析...</div>
+  </div>
+  <div id="tab-valuation" style="display:none">
+    <div id="valuation-output" class="output loading">切换到此标签后自动分析...</div>
+  </div>
+
+  <p class="disclaimer">⚠ 免责声明：所有分析基于 AI 对公开信息的理解，数据存在滞后性，不构成任何投资建议。股市有风险，投资需谨慎。</p>
+</div>
+
+<script>
+// 请求本地代理，规避 CORS
+const API_ENDPOINT = 'http://localhost:3000/api/messages';
+
+let currentStock = '';
+let currentTab = 'fundamental';
+let techMode = 'trend';
+let analyzed = { fundamental: false, technical: false, risk: false, valuation: false };
+
+function quickFill(val) {
+  document.getElementById('ticker-input').value = val;
+  startAnalysis();
+}
+
+function setTechMode(mode, btn) {
+  techMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  analyzed.technical = false;
+  if (currentStock) fetchTab('technical');
+}
+
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  ['fundamental','technical','risk','valuation'].forEach(t => {
+    document.getElementById('tab-' + t).style.display = t === tab ? '' : 'none';
+  });
+  currentTab = tab;
+  if (currentStock && !analyzed[tab]) fetchTab(tab);
+}
+
+async function startAnalysis() {
+  const input = document.getElementById('ticker-input').value.trim();
+  if (!input) return;
+  currentStock = input;
+  analyzed = { fundamental: false, technical: false, risk: false, valuation: false };
+  document.getElementById('result-area').style.display = '';
+  document.getElementById('metrics-row').innerHTML = buildSkeletonMetrics();
+  ['fundamental','technical','risk','valuation'].forEach(t => {
+    const el = document.getElementById(t + '-output');
+    el.textContent = t === 'fundamental' ? '正在分析中...' : '切换到此标签后自动分析...';
+    el.className = 'output loading';
+  });
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', i===0));
+  ['fundamental','technical','risk','valuation'].forEach((t,i) => {
+    document.getElementById('tab-' + t).style.display = i===0 ? '' : 'none';
+  });
+  currentTab = 'fundamental';
+  await fetchTab('fundamental');
+}
+
+function buildSkeletonMetrics() {
+  return ['市盈率(TTM)','市净率','股息率','市值'].map(l =>
+    `<div class="metric"><div class="metric-label">${l}</div><div class="metric-value" style="color:var(--text3)">--</div></div>`
+  ).join('');
+}
+
+const PROMPTS = {
+  fundamental: s => `你是专业的A股分析师。请对"${s}"进行基本面分析。
+
+请严格按以下格式先输出指标数据块，然后输出分析文本：
+
+METRICS_JSON:
+{
+  "pe": "数值或N/A",
+  "pb": "数值或N/A",
+  "dividend": "百分比如2.3%或N/A",
+  "marketcap": "如1200亿或N/A",
+  "pe_change": "同比变化如+12%",
+  "pb_change": "同比变化"
+}
+END_METRICS
+
+然后输出以下分析（纯文本，不要用**或#等markdown符号，段落标题用【】）：
+
+【公司概况】
+2-3句介绍主营业务和市场地位。
+
+【核心财务指标】
+分析近3年营收增长、净利润、ROE、资产负债率趋势，引用具体数据。
+
+【竞争优势】
+2-3个核心护城河。
+
+【近期动态】
+最新财报或重要公告的影响分析。
+
+【基本面评分】
+评分：X/10，理由一句话。
+
+注：请注明数据的大致时效性。`,
+
+  technical: (s, mode) => {
+    const modeMap = {
+      trend: '均线系统（MA5/20/60/250排列状态）、趋势方向和强度',
+      support: '关键支撑位和压力位、当前价格所处区间、重要整数关口',
+      volume: '成交量变化规律、缩量还是放量、量价配合是否健康',
+      indicator: 'MACD金叉死叉、KDJ超买超卖、RSI水平、布林带宽度'
+    };
+    return `你是专业的A股技术分析师。请对"${s}"进行技术面分析。
+
+重点分析：${modeMap[mode]}
+
+输出格式（纯文本，段落标题用【】，不要markdown符号）：
+
+【技术面整体状态】
+一句话判断：强势/弱势/盘整/突破/回调中。
+
+【详细分析】
+基于${modeMap[mode]}的详细分析，给出具体数值参考区间。
+
+【操作参考】
+- 短线思路：
+- 中线思路：
+- 关键价位：
+
+注：以上为技术分析参考，不构成投资建议。`;
+  },
+
+  risk: s => `你是专业的A股风险分析师。请对"${s}"进行风险评估。
+
+输出格式（纯文本，段落标题用【】，不要markdown符号）：
+
+【系统性风险】
+该股受宏观、政策、行业周期影响程度分析。
+
+【个股风险点】
+列举3-5个主要风险因素，每项简要说明。
+
+【流动性分析】
+日均成交量水平、机构持仓、大股东减持风险等。
+
+【综合风险评级】
+风险等级：低/中低/中/中高/高
+核心风险：一句话总结最大隐患。
+
+注：不构成投资建议。`,
+
+  valuation: s => `你是专业的A股估值分析师。请对"${s}"进行估值分析。
+
+输出格式（纯文本，段落标题用【】，不要markdown符号）：
+
+【当前估值水平】
+PE/PB/PS等指标与历史分位数、行业均值对比，判断估值贵贱。
+
+【内在价值估算】
+列出关键假设条件，给出DCF或其他方法估算的合理价值区间。
+
+【横向对比】
+与主要同行的估值对比。
+
+【估值结论】
+当前价格：低估/合理/高估
+安全边际：高/中/低
+适合投资者：价值型/成长型/投机型
+
+免责：估值模型基于假设，偏差可能较大，不构成投资建议。`
+};
+
+async function fetchTab(tab) {
+  if (analyzed[tab]) return;
+  const outputEl = document.getElementById(tab + '-output');
+  outputEl.textContent = '正在连接分析引擎...';
+  outputEl.className = 'output loading';
+
+  const prompt = tab === 'technical'
+    ? PROMPTS.technical(currentStock, techMode)
+    : PROMPTS[tab](currentStock);
+
+  try {
+    const resp = await fetch(API_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        stream: true,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error?.message || `HTTP ${resp.status}`);
+    }
+
+    outputEl.textContent = '';
+    outputEl.className = 'output';
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let fullText = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const data = line.slice(6).trim();
+        if (data === '[DONE]') continue;
+        try {
+          const evt = JSON.parse(data);
+          if (evt.type === 'content_block_delta' && evt.delta?.text) {
+            fullText += evt.delta.text;
+            if (tab === 'fundamental') {
+              renderFundamental(fullText);
+            } else {
+              outputEl.textContent = fullText;
+            }
+          }
+        } catch(e) {}
+      }
+    }
+    analyzed[tab] = true;
+    if (tab === 'fundamental') renderFundamental(fullText, true);
+  } catch (err) {
+    outputEl.className = 'output error';
+    outputEl.textContent = '分析失败：' + err.message
+      + '\n\n请确认本地代理服务已启动：\nnode server.js';
+  }
+}
+
+function renderFundamental(text) {
+  const metricsMatch = text.match(/METRICS_JSON:\s*([\s\S]*?)\s*END_METRICS/);
+  if (metricsMatch) {
+    try {
+      const m = JSON.parse(metricsMatch[1].trim());
+      document.getElementById('metrics-row').innerHTML = `
+        <div class="metric">
+          <div class="metric-label">市盈率 (TTM)</div>
+          <div class="metric-value">${m.pe || '--'}</div>
+          <div class="metric-sub">${m.pe_change || ''}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">市净率</div>
+          <div class="metric-value">${m.pb || '--'}</div>
+          <div class="metric-sub">${m.pb_change || ''}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">股息率</div>
+          <div class="metric-value">${m.dividend || '--'}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">市值</div>
+          <div class="metric-value" style="font-size:16px">${m.marketcap || '--'}</div>
+        </div>`;
+    } catch(e) {}
+  }
+  const clean = text.replace(/METRICS_JSON:[\s\S]*?END_METRICS/g, '').trimStart();
+  document.getElementById('fundamental-output').textContent = clean;
+}
+</script>
+</body>
+</html>
